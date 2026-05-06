@@ -1,0 +1,81 @@
+// ai.service.js - Groq version
+const OpenAI = require("openai");
+const { z } = require("zod");
+const { zodToJsonSchema } = require("zod-to-json-schema");
+
+// Initialize the Groq client with the API key and base URL
+const groq = new OpenAI({
+    apiKey: process.env.GROQ_API_KEY,
+    baseURL: "https://api.groq.com/openai/v1", // Groq API base URL
+});
+
+const interviewReportSchema = z.object({
+    matchScore: z.number().describe("A score between 0 and 100 indicating how well the candidate's profile matches the job describe"),
+    technicalQuestions: z.array(z.object({
+        question: z.string().describe("The technical question can be asked in the interview"),
+        intention: z.string().describe("The intention of interviewer behind asking this question"),
+        answer: z.string().describe("How to answer this question, what points to cover, what approach to take etc.")
+    })).describe("Technical questions that can be asked in the interview along with their intention and how to answer them"),
+    behavioralQuestions: z.array(z.object({
+        question: z.string().describe("The technical question can be asked in the interview"),
+        intention: z.string().describe("The intention of interviewer behind asking this question"),
+        answer: z.string().describe("How to answer this question, what points to cover, what approach to take etc.")
+    })).describe("Behavioral questions that can be asked in the interview along with their intention and how to answer them"),
+    skillGaps: z.array(z.object({
+        skill: z.string().describe("The skill which the candidate is lacking"),
+        severity: z.enum([ "low", "medium", "high" ]).describe("The severity of this skill gap, i.e. how important is this skill for the job and how much it can impact the candidate's chances")
+    })).describe("List of skill gaps in the candidate's profile along with their severity"),
+    preparationPlan: z.array(z.object({
+        day: z.number().describe("The day number in the preparation plan, starting from 1"),
+        focus: z.string().describe("The main focus of this day in the preparation plan, e.g. data structures, system design, mock interviews etc."),
+        tasks: z.array(z.string()).describe("List of tasks to be done on this day to follow the preparation plan, e.g. read a specific book or article, solve a set of problems, watch a video etc.")
+    })).describe("A day-wise preparation plan for the candidate to follow in order to prepare for the interview effectively"),
+    title: z.string().describe("The title of the job for which the interview report is generated"),
+});
+
+async function generateInterviewReport({ resume, selfDescription, jobDescription }) {
+
+    const prompt = `Generate an interview report for a candidate with the following details:
+                        Resume: ${resume}
+                        Self Description: ${selfDescription}
+                        Job Description: ${jobDescription}
+`;
+
+    // Define the "tool" which is our desired output structure.
+    const tools = [
+        {
+            type: "function",
+            function: {
+                name: "generate_interview_report",
+                description: "Generates a detailed interview preparation report based on the candidate's info and job description.",
+                parameters: zodToJsonSchema(interviewReportSchema),
+            },
+        },
+    ];
+
+    try {
+        const chatCompletion = await groq.chat.completions.create({
+            messages: [{ role: "user", content: prompt }],
+            model: "llama-3.3-70b-versatile", // Using a fast, widely available Groq model
+            tools: tools,
+            tool_choice: { type: "function", function: { name: "generate_interview_report" } },
+        });
+
+        // Extract the arguments from the function call in the response.
+        const toolCall = chatCompletion.choices[0].message.tool_calls[0];
+        if (!toolCall || !toolCall.function || !toolCall.function.arguments) {
+            throw new Error("The AI model did not return the expected function call with arguments.");
+        }
+
+        // The arguments are returned as a JSON string, so we need to parse it.
+        const report = JSON.parse(toolCall.function.arguments);
+
+        console.log("Generated Report:", report);
+        return report;
+    } catch (error) {
+        console.error("Error calling Groq API:", error);
+        throw error;
+    }
+}
+
+module.exports = generateInterviewReport;

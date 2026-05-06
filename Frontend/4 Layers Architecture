@@ -1,0 +1,6 @@
+4 Layers Architecture
+
+UI => Component, Pages
+Hook => hooks, for managing state and api layer
+State => auth.context.jsx, ai.context.js
+API => services, auth.api.js
