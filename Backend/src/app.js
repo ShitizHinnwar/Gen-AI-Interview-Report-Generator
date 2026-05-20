@@ -9,7 +9,7 @@ const interviewRouter = require("./routes/interview.routes")
 app.use(express.json());
 app.use(cookieParser());
 app.use(cors({
-    origin: 'https://gen-ai-interview-report-generator-woad.vercel.app/login',
+    origin: 'https://gen-ai-interview-report-generator-woad.vercel.app',
     credentials: true
 }));
 
